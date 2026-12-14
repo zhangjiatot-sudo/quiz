@@ -588,6 +588,31 @@ let view = 'quiz';
 let onlyNew = false;
 let favOnly = false;
 let sourceFilters = new Set();
+const LS_UI = 'quiz.ui.v1';
+let pendingQid = null;
+function saveUI() {
+  try {
+    const q = pool[idx];
+    localStorage.setItem(LS_UI, JSON.stringify({
+      chapter: activeChapter, qid: q ? q.id : null,
+      sources: [...sourceFilters], onlyNew, favOnly, wrongOnly, randomOrder, view
+    }));
+  } catch (e) {}
+}
+function restoreUI() {
+  try {
+    const raw = localStorage.getItem(LS_UI);
+    if (!raw) return;
+    const st = JSON.parse(raw);
+    if (st.chapter && chapters.includes(st.chapter)) activeChapter = st.chapter;
+    if (Array.isArray(st.sources)) sourceFilters = new Set(st.sources);
+    onlyNew = !!st.onlyNew; favOnly = !!st.favOnly; wrongOnly = !!st.wrongOnly;
+    randomOrder = !!st.randomOrder;
+    pendingQid = st.qid || null;
+    if (st.view === 'grid' || st.view === 'formulas' || st.view === 'quiz') view = st.view;
+    else if (st.view === 'intro') view = 'intro';
+  } catch (e) {}
+}
 const SOURCE_GROUP = {
   own: (q) => ['原创', '模考A', '模考B'].includes(q.source),
   material: (q) => ['A', 'B', 'D'].includes(q.source),
@@ -940,6 +965,7 @@ function render() {
   navNext.classList.toggle('primary', answered);
   renderAI();
   renderMyAns();
+  saveUI();
 }
 
 function renderMath(root) {
@@ -1696,6 +1722,8 @@ document.querySelectorAll('#calc-keys button').forEach((b) => {
 $('#calc-deg').onclick = () => { calcState.deg = !calcState.deg; calcRender(); };
 $('#calc-close').onclick = calcClose;
 $('#chip-calc').onclick = () => { $('#filters').hidden = true; calcOpen(); };
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveUI(); });
+window.addEventListener('beforeunload', () => saveUI());
 document.addEventListener('keydown', (e) => {
   if (!calcState.open) return;
   if (e.key === 'Escape') { calcClose(); return; }
@@ -1967,6 +1995,8 @@ $('#btn-empty-back').onclick = () => {
   wrongOnly = false; activeChapter = '全部';
   buildPool(); render();
 };
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveUI(); });
+window.addEventListener('beforeunload', () => saveUI());
 document.addEventListener('keydown', (e) => {
   if (!$('#modal').hidden || !$('#manual').hidden || !$('#symbols').hidden || !$('#pad').hidden) return;
   if (!pool.length) return;
@@ -2018,8 +2048,14 @@ if ('serviceWorker' in navigator) {
       if (fr.ok) formulas = await fr.json();
     } catch (e) { formulas = []; }
     buildChapters();
+    restoreUI();
     buildPool();
-    view = intros[activeChapter] ? 'intro' : 'quiz';
+    if (pendingQid) {
+      const pos = pool.findIndex((q) => q.id === pendingQid);
+      if (pos >= 0) idx = pos;
+      pendingQid = null;
+    }
+    if (view !== 'quiz') view = (view === 'grid' || view === 'formulas') ? view : (intros[activeChapter] ? 'intro' : 'quiz');
     render();
   } catch (err) {
     $('#card').hidden = true;
