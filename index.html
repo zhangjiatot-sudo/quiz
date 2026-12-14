@@ -88,7 +88,7 @@
   .opt.wrong{border-color:var(--bad);background:var(--bad-soft)}
   .opt.wrong .key{background:var(--bad);border-color:var(--bad);color:#fff}
 
-  .analysis{margin-top:16px;padding:14px;border-radius:12px;background:var(--bg);border:1px dashed var(--line);font-size:14px;color:var(--text)}
+  .analysis{margin-top:16px;padding:14px;border-radius:12px;background:var(--bg);border:1px dashed var(--line);font-size:14px;color:var(--text);white-space:pre-wrap;word-break:break-word;line-height:1.9}
   .analysis b{color:var(--accent)}
   .verdict{font-weight:700;margin-bottom:6px}
   .verdict.ok{color:var(--ok)} .verdict.bad{color:var(--bad)}
@@ -936,8 +936,8 @@ function render() {
             ? '<div class="verdict">已查看答案（不记入统计）</div>'
             : '<div class="verdict">对照参考答案，判定一下：</div>';
       ea.innerHTML = head +
-        `<div>参考答案：<b>${escapeHtml(q.answerText || '')}</b></div>` +
-        (q.analysis ? `<div style="margin-top:8px">${escapeHtml(q.analysis)}</div>` : '') +
+        `<div>参考答案：<b>${escapeHtml(airy(q.answerText || '', true))}</b></div>` +
+        (q.analysis ? `<div style="margin-top:8px">${escapeHtml(airy(q.analysis))}</div>` : '') +
         (r === undefined && !revealed
           ? '<div class="self"><button data-ok="1" class="ok">答对了</button><button data-ok="0" class="bad">答错了</button></div>'
           : '');
@@ -948,7 +948,7 @@ function render() {
         ? '<div class="verdict">已查看答案（不记入统计）</div>'
         : `<div class="verdict ${ok ? 'ok' : 'bad'}">${ok ? '回答正确' : '回答错误'}</div>`) +
         `<div>正确答案：<b>${[...right].map(i => LETTERS[i] || i + 1).join('、')}</b></div>` +
-        (q.analysis ? `<div style="margin-top:8px">${escapeHtml(q.analysis)}</div>` : '');
+        (q.analysis ? `<div style="margin-top:8px">${escapeHtml(airy(q.analysis))}</div>` : '');
     }
   } else {
     ea.hidden = true; ea.innerHTML = '';
@@ -985,6 +985,20 @@ function renderMath(root) {
   } catch (e) { /* 渲染失败就保留原文 */ }
 }
 
+function airy(t, comma) {
+  if (!t) return '';
+  const parts = String(t).split(/(\$\$[\s\S]*?\$\$|\$[^$\n]*\$)/g);
+  const mapped = parts.map((seg, i) => {
+    if (i % 2 === 1) return seg;
+    let x = seg;
+    x = x.replace(comma ? /([。；;，,])\s*/g : /([。；;])\s*/g, '$1\n');
+    x = x.replace(/(^|\n)\s*([（(]\d+[)）])/g, '$1\n$2');
+    x = x.replace(/([①②③④⑤⑥⑦⑧⑨⑩])/g, '\n$1');
+    x = x.replace(/\n{3,}/g, '\n\n');
+    return x;
+  });
+  return mapped.join('').trim();
+}
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
