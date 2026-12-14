@@ -45,6 +45,7 @@
   header{position:relative}
   .filters{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;position:absolute;left:0;right:0;top:100%;z-index:30;box-shadow:0 12px 30px rgba(0,0,0,.18);max-height:70vh;overflow:auto}
   .filters[hidden]{display:none}
+  .src-row{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 4px}
   .chip{
     border:1px solid var(--line);background:var(--card);color:var(--text);
     padding:6px 12px;border-radius:999px;font-size:13px;cursor:pointer;
@@ -318,6 +319,14 @@
       <button class="chip" id="chip-wrong">错题本</button>
       <button class="chip" id="chip-new">只看未做</button>
       <button class="chip" id="chip-fav">收藏</button>
+      <div class="menu-label">题目来源</div>
+      <div class="src-row" id="src-filter">
+        <button class="chip on" data-src="all">全部</button>
+        <button class="chip" data-src="own">自命题</button>
+        <button class="chip" data-src="material">资料题目</button>
+        <button class="chip" data-src="cqu">重大试卷</button>
+        <button class="chip" data-src="textbook">课本后习题</button>
+      </div>
       <button class="chip" id="chip-grid">题目目录</button>
       <button class="chip" id="chip-formulas">公式表</button>
       <button class="chip" id="chip-wide">横屏布局</button>
@@ -578,6 +587,13 @@ let formulas = [];
 let view = 'quiz';
 let onlyNew = false;
 let favOnly = false;
+let sourceFilter = 'all';
+const SOURCE_GROUP = {
+  own: (q) => ['原创', '模考A', '模考B'].includes(q.source),
+  material: (q) => ['A', 'B', 'D'].includes(q.source),
+  cqu: (q) => q.source === '重大真题',
+  textbook: (q) => q.source === '教材5版',
+};
 const LS_RES = 'quiz.results.v1';
 const LS_FAV = 'quiz.favs.v1';
 function loadResults() { try { return new Map(Object.entries(JSON.parse(localStorage.getItem(LS_RES) || '{}'))); } catch { return new Map(); } }
@@ -646,6 +662,7 @@ function buildPool(keepIndex = false) {
   if (wrongOnly) list = list.filter(q => wrongSet.has(q.id));
   if (onlyNew) list = list.filter(q => !results.has(q.id));
   if (favOnly) list = list.filter(q => favs.has(q.id));
+  if (sourceFilter !== 'all' && SOURCE_GROUP[sourceFilter]) list = list.filter(SOURCE_GROUP[sourceFilter]);
   pool = randomOrder ? shuffle(list) : list;
   if (!keepIndex) idx = 0;
   idx = Math.min(idx, Math.max(0, pool.length - 1));
@@ -657,7 +674,8 @@ function renderHeader() {
   const { today } = readDaily();
   const rate = today.done ? Math.round(today.correct / today.done * 100) + '%' : '—';
   $('#stats').textContent = `今日 ${today.done} 题 · 正确率 ${rate}`;
-  $('#cur-chapter').textContent = activeChapter === '全部' ? '全部题目' : activeChapter;
+  const SRC_NAME = { all: '', own: ' · 自命题', material: ' · 资料题目', cqu: ' · 重大试卷', textbook: ' · 课本后习题' };
+  $('#cur-chapter').textContent = (activeChapter === '全部' ? '全部题目' : activeChapter) + (SRC_NAME[sourceFilter] || '');
 
   $('#chip-new').classList.toggle('on', onlyNew);
   $('#chip-fav').classList.toggle('on', favOnly);
@@ -668,6 +686,7 @@ function renderHeader() {
   $('#btn-wide').classList.toggle('on', document.body.classList.contains('force-wide'));
   $('#chip-wrong').classList.toggle('on', wrongOnly);
   $('#chip-wrong').textContent = `错题本 ${wrongSet.size}`;
+  document.querySelectorAll('#src-filter .chip').forEach((b) => b.classList.toggle('on', b.dataset.src === sourceFilter));
   $('#chip-random').classList.toggle('on', randomOrder);
   $('#chip-random').textContent = randomOrder ? '随机顺序 · 开' : '随机顺序';
 
@@ -719,7 +738,8 @@ function renderFormula() {
 }
 
 function renderGrid() {
-  const qs = bank.filter((q) => activeChapter === '全部' || q.chapter === activeChapter);
+  let qs = bank.filter((q) => activeChapter === '全部' || q.chapter === activeChapter);
+  if (sourceFilter !== 'all' && SOURCE_GROUP[sourceFilter]) qs = qs.filter(SOURCE_GROUP[sourceFilter]);
   const done = qs.filter((q) => results.has(q.id)).length;
   $('#grid-title').textContent = `${activeChapter} · 共 ${qs.length} 题，已做 ${done} 题`;
   const box = $('#grid-body');
@@ -810,7 +830,7 @@ function render() {
   if (q.id !== lastQid) { draft = ''; lastQid = q.id; revealed = false; }
   if (!selected.length && !answered) selected = [];
   $('#q-no').textContent = q.no ? '#' + q.no : '';
-  const SRC_LABEL = { A: 'A 卷', B: 'B 卷', D: 'D 卷（期末卷）', '原创': '自命题', '重大真题': '重庆大学真题', '模考A': '模拟卷 A', '模考B': '模拟卷 B' };
+  const SRC_LABEL = { A: 'A 卷', B: 'B 卷', D: 'D 卷（期末卷）', '原创': '自命题', '重大真题': '重庆大学真题', '模考A': '模拟卷 A', '模考B': '模拟卷 B', '教材5版': '课本后习题' };
   $('#q-src').textContent = q.source ? '来源：' + (SRC_LABEL[q.source] || q.source) : '';
   $('#btn-fav').textContent = favs.has(q.id) ? '★' : '☆';
   const inWrong = wrongSet.has(q.id);
@@ -1900,6 +1920,15 @@ $('#btn-fav').onclick = () => {
   saveFavs();
   render();
 };
+document.querySelectorAll('#src-filter .chip').forEach((b) => {
+  b.onclick = () => {
+    sourceFilter = b.dataset.src;
+    buildPool();
+    view = 'quiz';
+    $('#filters').hidden = true;
+    render();
+  };
+});
 $('#chip-new').onclick = () => { onlyNew = !onlyNew; if (onlyNew) favOnly = false; buildPool(); view = 'quiz'; render(); };
 $('#chip-fav').onclick = () => { favOnly = !favOnly; if (favOnly) onlyNew = false; buildPool(); view = 'quiz'; render(); };
 $('#chip-grid').onclick = () => { if (!$('#pad').hidden) closePad(); view = view === 'grid' ? 'quiz' : 'grid'; render(); };
