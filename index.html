@@ -388,6 +388,7 @@
       </div>
       <div class="actions">
         <button class="btn primary" id="btn-submit" disabled>提交答案</button>
+        <button class="btn secondary small" id="btn-done" hidden>已做</button>
         <button class="btn secondary small" id="btn-ai">AI 解析</button>
       </div>
       <div class="qnav">
@@ -957,6 +958,7 @@ function render() {
 
   $('#btn-reveal').hidden = answered;
   $('#btn-submit').hidden = answered;
+  $('#btn-done').hidden = answered || !isTextQ;
   $('#btn-submit').disabled = isTextQ ? !draft.trim() : selected.length === 0;
   $('#nav-pos').textContent = `${idx + 1} / ${pool.length}`;
   $('#btn-prev').disabled = idx === 0;
@@ -1886,6 +1888,12 @@ async function pullModels() {
 }
 
 $('#btn-submit').onclick = submit;
+$('#btn-done').onclick = () => {
+  const q = pool[idx];
+  if (!q || answered) return;
+  answered = true;
+  render();
+};
 $('#btn-prev').onclick = () => go(-1);
 $('#btn-next-q').onclick = () => go(1);
 $('#btn-ai').onclick = askAI;
