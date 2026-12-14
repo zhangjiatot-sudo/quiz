@@ -587,7 +587,7 @@ let formulas = [];
 let view = 'quiz';
 let onlyNew = false;
 let favOnly = false;
-let sourceFilter = 'all';
+let sourceFilters = new Set();
 const SOURCE_GROUP = {
   own: (q) => ['原创', '模考A', '模考B'].includes(q.source),
   material: (q) => ['A', 'B', 'D'].includes(q.source),
@@ -662,7 +662,7 @@ function buildPool(keepIndex = false) {
   if (wrongOnly) list = list.filter(q => wrongSet.has(q.id));
   if (onlyNew) list = list.filter(q => !results.has(q.id));
   if (favOnly) list = list.filter(q => favs.has(q.id));
-  if (sourceFilter !== 'all' && SOURCE_GROUP[sourceFilter]) list = list.filter(SOURCE_GROUP[sourceFilter]);
+  if (sourceFilters.size) list = list.filter(q => [...sourceFilters].some(g => SOURCE_GROUP[g] && SOURCE_GROUP[g](q)));
   pool = randomOrder ? shuffle(list) : list;
   if (!keepIndex) idx = 0;
   idx = Math.min(idx, Math.max(0, pool.length - 1));
@@ -674,8 +674,9 @@ function renderHeader() {
   const { today } = readDaily();
   const rate = today.done ? Math.round(today.correct / today.done * 100) + '%' : '—';
   $('#stats').textContent = `今日 ${today.done} 题 · 正确率 ${rate}`;
-  const SRC_NAME = { all: '', own: ' · 自命题', material: ' · 资料题目', cqu: ' · 重大试卷', textbook: ' · 课本后习题' };
-  $('#cur-chapter').textContent = (activeChapter === '全部' ? '全部题目' : activeChapter) + (SRC_NAME[sourceFilter] || '');
+  const SRC_NAME = { own: '自命题', material: '资料题目', cqu: '重大试卷', textbook: '课本后习题' };
+  const srcText = sourceFilters.size ? ' · ' + [...sourceFilters].map(k => SRC_NAME[k] || k).join('+') : '';
+  $('#cur-chapter').textContent = (activeChapter === '全部' ? '全部题目' : activeChapter) + srcText;
 
   $('#chip-new').classList.toggle('on', onlyNew);
   $('#chip-fav').classList.toggle('on', favOnly);
@@ -686,7 +687,10 @@ function renderHeader() {
   $('#btn-wide').classList.toggle('on', document.body.classList.contains('force-wide'));
   $('#chip-wrong').classList.toggle('on', wrongOnly);
   $('#chip-wrong').textContent = `错题本 ${wrongSet.size}`;
-  document.querySelectorAll('#src-filter .chip').forEach((b) => b.classList.toggle('on', b.dataset.src === sourceFilter));
+  document.querySelectorAll('#src-filter .chip').forEach((b) => {
+    const k = b.dataset.src;
+    b.classList.toggle('on', k === 'all' ? sourceFilters.size === 0 : sourceFilters.has(k));
+  });
   $('#chip-random').classList.toggle('on', randomOrder);
   $('#chip-random').textContent = randomOrder ? '随机顺序 · 开' : '随机顺序';
 
@@ -739,7 +743,7 @@ function renderFormula() {
 
 function renderGrid() {
   let qs = bank.filter((q) => activeChapter === '全部' || q.chapter === activeChapter);
-  if (sourceFilter !== 'all' && SOURCE_GROUP[sourceFilter]) qs = qs.filter(SOURCE_GROUP[sourceFilter]);
+  if (sourceFilters.size) qs = qs.filter(q => [...sourceFilters].some(g => SOURCE_GROUP[g] && SOURCE_GROUP[g](q)));
   const done = qs.filter((q) => results.has(q.id)).length;
   $('#grid-title').textContent = `${activeChapter} · 共 ${qs.length} 题，已做 ${done} 题`;
   const box = $('#grid-body');
@@ -1922,7 +1926,10 @@ $('#btn-fav').onclick = () => {
 };
 document.querySelectorAll('#src-filter .chip').forEach((b) => {
   b.onclick = () => {
-    sourceFilter = b.dataset.src;
+    const k = b.dataset.src;
+    if (k === 'all') sourceFilters.clear();
+    else if (sourceFilters.has(k)) sourceFilters.delete(k);
+    else sourceFilters.add(k);
     buildPool();
     view = 'quiz';
     $('#filters').hidden = true;
