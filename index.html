@@ -88,6 +88,7 @@
   .opt.wrong{border-color:var(--bad);background:var(--bad-soft)}
   .opt.wrong .key{background:var(--bad);border-color:var(--bad);color:#fff}
 
+  #drill[hidden]{display:none !important}
   .drill-head{display:flex;justify-content:space-between;align-items:center;color:var(--muted);font-size:12px;margin-bottom:6px}
   .drill-name{font-size:26px;font-weight:600;line-height:1.5;margin:26px 0 22px;text-align:center;
     font-family:"Songti SC","Noto Serif CJK SC","Source Han Serif SC",serif}
@@ -847,8 +848,8 @@ function renderDrill() {
   ensurePadOpen();
   if (!$('#pad').hidden && pad.qid !== 'f-' + drillIdx) {
     padSwitchTo({ id: 'f-' + drillIdx, no: 'F' + (drillIdx + 1) });
-    $('#pad-title').textContent = '草稿 · ' + f.name;
   }
+  if (!$('#pad').hidden) $('#pad-title').textContent = '草稿 · ' + f.name;
 }
 
 function render() {
@@ -1535,7 +1536,7 @@ function ensurePadOpen() {
   if (!wideMode()) return;
   const btn = $('#pad-close');
   if (btn) btn.style.display = 'none';
-  if (view === 'quiz' && pool.length && $('#pad').hidden) openPad(true);
+  if (((view === 'quiz' && pool.length) || view === 'drill') && $('#pad').hidden) openPad(true);
 }
 
 function padSwitchTo(q) {
@@ -1553,7 +1554,12 @@ function padUpdateBar() {
   $('#pad-pagebar').textContent = `第 ${pad.idx + 1} / ${pad.pages.length} 页`;
 }
 function openPad(silent) {
-  const q = pool[idx];
+  let q = pool[idx];
+  if (view === 'drill') {
+    const list = buildFormulaFlat();
+    const f = list[drillIdx] || {};
+    q = { id: 'f-' + drillIdx, no: 'F' + (drillIdx + 1), name: f.name };
+  }
   if (!q) return;
   pad.qid = q.id;
   const saved = scratch[q.id];
