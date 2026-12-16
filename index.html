@@ -88,6 +88,14 @@
   .opt.wrong{border-color:var(--bad);background:var(--bad-soft)}
   .opt.wrong .key{background:var(--bad);border-color:var(--bad);color:#fff}
 
+  .drill-head{display:flex;justify-content:space-between;align-items:center;color:var(--muted);font-size:12px;margin-bottom:6px}
+  .drill-name{font-size:26px;font-weight:600;line-height:1.5;margin:26px 0 22px;text-align:center;
+    font-family:"Songti SC","Noto Serif CJK SC","Source Han Serif SC",serif}
+  .drill-ans{min-height:120px;display:flex;align-items:center;justify-content:center;text-align:center;
+    border:1px dashed var(--line);border-radius:12px;background:var(--bg);padding:16px;font-size:18px}
+  .drill-hint{color:var(--muted);font-size:15px}
+  .drill-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+  body.pad-open main > #drill{flex:1 1 0;min-width:0;margin:8px 0 0 !important;position:static !important;height:auto !important;max-height:none !important;display:flex;flex-direction:column}
   .analysis{margin-top:16px;padding:14px;border-radius:12px;background:var(--bg);border:1px dashed var(--line);font-size:14px;color:var(--text);white-space:pre-wrap;word-break:break-word;line-height:1.9}
   .analysis b{color:var(--accent)}
   .verdict{font-weight:700;margin-bottom:6px}
@@ -329,6 +337,7 @@
       </div>
       <button class="chip" id="chip-grid">题目目录</button>
       <button class="chip" id="chip-formulas">公式表</button>
+      <button class="chip" id="chip-drill">📝 公式默写</button>
       <button class="chip" id="chip-wide">横屏布局</button>
       <button class="chip" id="chip-random">随机顺序</button>
       <button class="chip" id="chip-ai">AI 设置</button>
@@ -366,6 +375,20 @@
       <div class="intro-kicker">公式速查</div>
       <h2>概率论与数理统计 · 公式表</h2>
       <div class="intro-body" id="formula-body"></div>
+    </section>
+    <section class="card" id="drill" hidden>
+      <div class="drill-head">
+        <span id="drill-sec"></span>
+        <span id="drill-pos"></span>
+      </div>
+      <div class="drill-name" id="drill-name"></div>
+      <div class="drill-ans" id="drill-ans"></div>
+      <div class="drill-actions">
+        <button class="btn primary" id="drill-reveal">揭晓答案</button>
+        <button class="btn secondary small" id="drill-prev">← 上一个</button>
+        <button class="btn secondary small" id="drill-next">下一个 →</button>
+        <button class="btn secondary small" id="drill-exit">退出默写</button>
+      </div>
     </section>
     <section class="card" id="card">
       <div class="qcontent" id="qcontent">
@@ -596,7 +619,7 @@ function saveUI() {
     const q = pool[idx];
     localStorage.setItem(LS_UI, JSON.stringify({
       chapter: activeChapter, qid: q ? q.id : null,
-      sources: [...sourceFilters], onlyNew, favOnly, wrongOnly, randomOrder, view
+      sources: [...sourceFilters], onlyNew, favOnly, wrongOnly, randomOrder, view, drillIdx
     }));
   } catch (e) {}
 }
@@ -610,7 +633,8 @@ function restoreUI() {
     onlyNew = !!st.onlyNew; favOnly = !!st.favOnly; wrongOnly = !!st.wrongOnly;
     randomOrder = !!st.randomOrder;
     pendingQid = st.qid || null;
-    if (st.view === 'grid' || st.view === 'formulas' || st.view === 'quiz') view = st.view;
+    if (Number.isInteger(st.drillIdx)) drillIdx = st.drillIdx;
+    if (st.view === 'grid' || st.view === 'formulas' || st.view === 'quiz' || st.view === 'drill') view = st.view;
     else if (st.view === 'intro') view = 'intro';
   } catch (e) {}
 }
@@ -709,6 +733,7 @@ function renderHeader() {
   $('#chip-fav').textContent = favs.size ? `收藏 ${favs.size}` : '收藏';
   $('#chip-grid').classList.toggle('on', view === 'grid');
   $('#chip-formulas').classList.toggle('on', view === 'formulas');
+  $('#chip-drill').classList.toggle('on', view === 'drill');
   $('#chip-wide').classList.toggle('on', document.body.classList.contains('force-wide'));
   $('#btn-wide').classList.toggle('on', document.body.classList.contains('force-wide'));
   $('#chip-wrong').classList.toggle('on', wrongOnly);
@@ -800,10 +825,49 @@ function renderGrid() {
   });
 }
 
+let drillIdx = 0, drillRevealed = false, formulaFlat = null;
+function buildFormulaFlat() {
+  if (formulaFlat) return formulaFlat;
+  formulaFlat = [];
+  (formulas || []).forEach((sec) => (sec.rows || []).forEach((r) => formulaFlat.push({ sec: sec.h, name: r[0], tex: r[1] })));
+  return formulaFlat;
+}
+function renderDrill() {
+  const list = buildFormulaFlat();
+  if (!list.length) { $('#drill-name').textContent = '没有公式数据'; return; }
+  drillIdx = ((drillIdx % list.length) + list.length) % list.length;
+  const f = list[drillIdx];
+  $('#drill-sec').textContent = f.sec || '';
+  $('#drill-pos').textContent = `${drillIdx + 1} / ${list.length}`;
+  $('#drill-name').textContent = f.name;
+  const ans = $('#drill-ans');
+  if (drillRevealed) { ans.innerHTML = escapeHtml(f.tex || ''); renderMath(ans); }
+  else ans.innerHTML = '<span class="drill-hint">答案待揭晓 —— 先在右侧草稿板写出来</span>';
+  $('#drill-reveal').hidden = drillRevealed;
+  ensurePadOpen();
+  if (!$('#pad').hidden && pad.qid !== 'f-' + drillIdx) {
+    padSwitchTo({ id: 'f-' + drillIdx, no: 'F' + (drillIdx + 1) });
+    $('#pad-title').textContent = '草稿 · ' + f.name;
+  }
+}
+
 function render() {
   renderHeader();
   renderDots();
 
+  if (view === 'drill') {
+    $('#card').hidden = true;
+    $('#empty').hidden = true;
+    $('#sheet').hidden = true;
+    $('#intro').hidden = true;
+    $('#grid').hidden = true;
+    $('#formulas').hidden = true;
+    $('#drill').hidden = false;
+    renderDrill();
+    saveUI();
+    return;
+  }
+  $('#drill').hidden = true;
   if (view === 'formulas') {
     $('#card').hidden = true;
     $('#empty').hidden = true;
@@ -1911,6 +1975,10 @@ $('#btn-done').onclick = () => {
 $('#btn-prev').onclick = () => go(-1);
 $('#btn-next-q').onclick = () => go(1);
 $('#btn-ai').onclick = askAI;
+$('#drill-reveal').onclick = () => { drillRevealed = true; render(); };
+$('#drill-prev').onclick = () => { drillIdx -= 1; drillRevealed = false; render(); };
+$('#drill-next').onclick = () => { drillIdx += 1; drillRevealed = false; render(); };
+$('#drill-exit').onclick = () => { drillRevealed = false; view = 'quiz'; render(); };
 $('#btn-reveal').onclick = () => {
   if (!pool.length || answered) return;
   revealed = true;
@@ -1989,6 +2057,13 @@ document.querySelectorAll('#src-filter .chip').forEach((b) => {
 $('#chip-new').onclick = () => { onlyNew = !onlyNew; if (onlyNew) favOnly = false; buildPool(); view = 'quiz'; render(); };
 $('#chip-fav').onclick = () => { favOnly = !favOnly; if (favOnly) onlyNew = false; buildPool(); view = 'quiz'; render(); };
 $('#chip-grid').onclick = () => { if (!$('#pad').hidden) closePad(); view = view === 'grid' ? 'quiz' : 'grid'; render(); };
+$('#chip-drill').onclick = () => {
+  buildFormulaFlat();
+  drillRevealed = false;
+  view = 'drill';
+  $('#filters').hidden = true;
+  render();
+};
 $('#chip-formulas').onclick = () => { if (!$('#pad').hidden) closePad(); view = view === 'formulas' ? 'quiz' : 'formulas'; render(); };
 $('#btn-ds').onclick = () => {
   const q = pool[idx];
