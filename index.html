@@ -89,6 +89,8 @@
   .opt.wrong .key{background:var(--bad);border-color:var(--bad);color:#fff}
 
   main > [hidden]{display:none !important}
+  .drill-select{background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:8px;
+    padding:4px 8px;font-size:12px;max-width:62%}
   .drill-head{display:flex;justify-content:space-between;align-items:center;color:var(--muted);font-size:12px;margin-bottom:6px}
   .drill-name{font-size:26px;font-weight:600;line-height:1.5;margin:26px 0 22px;text-align:center;
     font-family:"Songti SC","Noto Serif CJK SC","Source Han Serif SC",serif}
@@ -379,7 +381,7 @@
     </section>
     <section class="card" id="drill" hidden>
       <div class="drill-head">
-        <span id="drill-sec"></span>
+        <select class="drill-select" id="drill-sec"></select>
         <span id="drill-pos"></span>
       </div>
       <div class="drill-name" id="drill-name"></div>
@@ -620,7 +622,7 @@ function saveUI() {
     const q = pool[idx];
     localStorage.setItem(LS_UI, JSON.stringify({
       chapter: activeChapter, qid: q ? q.id : null,
-      sources: [...sourceFilters], onlyNew, favOnly, wrongOnly, randomOrder, view, drillIdx
+      sources: [...sourceFilters], onlyNew, favOnly, wrongOnly, randomOrder, view, drillIdx, drillSec
     }));
   } catch (e) {}
 }
@@ -635,6 +637,7 @@ function restoreUI() {
     randomOrder = !!st.randomOrder;
     pendingQid = st.qid || null;
     if (Number.isInteger(st.drillIdx)) drillIdx = st.drillIdx;
+    if (typeof st.drillSec === 'string') drillSec = st.drillSec;
     if (st.view === 'grid' || st.view === 'formulas' || st.view === 'quiz' || st.view === 'drill') view = st.view;
     else if (st.view === 'intro') view = 'intro';
   } catch (e) {}
@@ -826,19 +829,34 @@ function renderGrid() {
   });
 }
 
-let drillIdx = 0, drillRevealed = false, formulaFlat = null;
+let drillIdx = 0, drillRevealed = false, formulaFlat = null, drillSec = '';
 function buildFormulaFlat() {
   if (formulaFlat) return formulaFlat;
   formulaFlat = [];
   (formulas || []).forEach((sec) => (sec.rows || []).forEach((r) => formulaFlat.push({ sec: sec.h, name: r[0], tex: r[1] })));
   return formulaFlat;
 }
+function drillList() {
+  const all = buildFormulaFlat();
+  return drillSec ? all.filter((x) => x.sec === drillSec) : all;
+}
+function fillDrillSections() {
+  const sel = $('#drill-sec');
+  const all = buildFormulaFlat();
+  const secs = [];
+  (formulas || []).forEach((s) => secs.push([s.h, (s.rows || []).length]));
+  let html = `<option value="">全部单元（${all.length}）</option>`;
+  secs.forEach(([h, n]) => { html += `<option value="${h}">${h}（${n}）</option>`; });
+  sel.innerHTML = html;
+  if (drillSec && !secs.some(([h]) => h === drillSec)) drillSec = '';
+  sel.value = drillSec;
+}
 function renderDrill() {
-  const list = buildFormulaFlat();
+  const list = drillList();
   if (!list.length) { $('#drill-name').textContent = '没有公式数据'; return; }
   drillIdx = ((drillIdx % list.length) + list.length) % list.length;
   const f = list[drillIdx];
-  $('#drill-sec').textContent = f.sec || '';
+  fillDrillSections();
   $('#drill-pos').textContent = `${drillIdx + 1} / ${list.length}`;
   $('#drill-name').textContent = f.name;
   const ans = $('#drill-ans');
@@ -1981,6 +1999,12 @@ $('#btn-done').onclick = () => {
 $('#btn-prev').onclick = () => go(-1);
 $('#btn-next-q').onclick = () => go(1);
 $('#btn-ai').onclick = askAI;
+$('#drill-sec').onchange = (e) => {
+  drillSec = e.target.value;
+  drillIdx = 0;
+  drillRevealed = false;
+  render();
+};
 $('#drill-reveal').onclick = () => { drillRevealed = true; render(); };
 $('#drill-prev').onclick = () => { drillIdx -= 1; drillRevealed = false; render(); };
 $('#drill-next').onclick = () => { drillIdx += 1; drillRevealed = false; render(); };
