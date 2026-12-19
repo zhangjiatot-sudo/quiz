@@ -1,6 +1,7 @@
 {
  "name": "刷题练习 · 概率论与数理统计",
  "short_name": "刷题",
+ "id": "./index.html",
  "start_url": "./index.html",
  "scope": "./",
  "display": "standalone",
