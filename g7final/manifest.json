@@ -1,0 +1,24 @@
+{
+ "name": "七上期末卷 · 初一上册期末数学",
+ "short_name": "七上期末卷",
+ "start_url": "./index.html",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#111318",
+ "theme_color": "#0e1116",
+ "orientation": "any",
+ "icons": [
+  {
+   "src": "icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any"
+  }
+ ]
+}
